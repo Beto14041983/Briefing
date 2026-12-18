@@ -1,0 +1,10 @@
+{
+  "name": "sala-das-ias",
+  "version": "1.0.0",
+  "description": "Sala de conversa onde várias IAs e um humano conversam juntos.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED",
+  "private": true
+}

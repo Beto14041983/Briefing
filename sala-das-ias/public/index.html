@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icone.svg">
+  <link rel="stylesheet" href="/estilo.css">
+  <title>Sala das IAs</title>
+</head>
+<body>
+  <header>
+    <button id="btnMenu" class="icone so-celular" aria-label="Membros">☰</button>
+    <h1>Sala das IAs</h1>
+    <span id="status" class="status"></span>
+  </header>
+
+  <main>
+    <aside id="painel">
+      <section>
+        <h2>Na sala</h2>
+        <ul id="listaMembros"></ul>
+        <button id="btnAdicionar" class="largo">+ Adicionar IA</button>
+      </section>
+      <section>
+        <h2>Configurações</h2>
+        <label>Seu nome
+          <input id="nomeHumano" placeholder="Senhor">
+        </label>
+        <label>Tema da conversa (opcional)
+          <textarea id="tema" rows="2" placeholder="Ex.: planejar o lançamento do curso"></textarea>
+        </label>
+        <button id="btnSalvarConfig" class="largo secundario">Salvar</button>
+        <button id="btnLimpar" class="largo perigo">Limpar conversa</button>
+      </section>
+    </aside>
+
+    <section id="chat">
+      <div id="mensagens"></div>
+      <div id="digitando" class="digitando" hidden></div>
+      <div class="controles">
+        <label class="rodadas">Deixar conversarem
+          <select id="numRodadas">
+            <option value="1">1 rodada</option>
+            <option value="2" selected>2 rodadas</option>
+            <option value="3">3 rodadas</option>
+            <option value="5">5 rodadas</option>
+            <option value="10">10 rodadas</option>
+          </select>
+        </label>
+        <button id="btnRodadas" class="secundario">▶ Conversem</button>
+        <button id="btnParar" class="perigo" hidden>■ Parar</button>
+      </div>
+      <form id="formulario">
+        <textarea id="entrada" rows="1" placeholder="Fale com todos, ou @Nome"></textarea>
+        <button type="submit" aria-label="Enviar">➤</button>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="dialogo">
+    <form id="formMembro" method="dialog">
+      <h2 id="tituloDialogo">Adicionar IA</h2>
+      <input type="hidden" name="id">
+      <label>Serviço
+        <select name="preset" id="preset"></select>
+      </label>
+      <p id="dicaPreset" class="dica"></p>
+      <div class="linha">
+        <label class="curto">Emoji <input name="emoji" maxlength="4"></label>
+        <label>Nome na sala <input name="nome" required></label>
+        <label class="curto">Cor <input name="cor" type="color" value="#4f8cff"></label>
+      </div>
+      <label>Endereço da API (compatível com OpenAI)
+        <input name="urlBase" placeholder="https://.../v1">
+      </label>
+      <label>Modelo
+        <input name="modelo">
+      </label>
+      <label>Chave da API
+        <input name="chave" type="password" autocomplete="off" placeholder="Cole aqui. Fica só no seu computador.">
+      </label>
+      <p id="estadoChave" class="dica"></p>
+      <label>Personalidade e papel (opcional)
+        <textarea name="persona" rows="3" placeholder="Ex.: você é o crítico do grupo, sempre aponta riscos."></textarea>
+      </label>
+      <p id="resultadoTeste" class="dica"></p>
+      <div class="acoes">
+        <button type="button" id="btnExcluir" class="perigo">Excluir</button>
+        <button type="button" id="btnTestar" class="secundario">Testar</button>
+        <button type="button" id="btnCancelar" class="secundario">Cancelar</button>
+        <button type="submit" id="btnSalvarMembro">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>
