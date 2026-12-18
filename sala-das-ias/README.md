@@ -22,6 +22,7 @@ Para proteger a sala com senha: `SENHA=minhasenha node server.js` (no Windows Po
 - **Mensagem normal**: todas as IAs marcadas respondem em sequência, cada uma lendo o que as anteriores disseram.
 - **@Nome**: só a IA chamada responde.
 - **Conversem**: as IAs seguem conversando entre si pelo número de rodadas escolhido. O senhor pode entrar a qualquer momento; **Parar** interrompe.
+- **Mediador**: no painel, escolha qual IA organiza a conversa naquele momento. Ela decide quem fala em cada vez, passa a palavra com uma orientação curta, evita que uma IA atropele a outra e devolve a palavra ao senhor quando precisa da sua decisão. Pode trocar de mediador ou tirá-lo a qualquer momento, até no meio da conversa. Sem mediador, as IAs falam em ordem. Uma mensagem com @Nome vai direto para a IA chamada.
 - **Personalidade e papel**: dá a cada IA uma função (crítico, professor, pesquisador...).
 - **Tema da conversa**: assunto que todas recebem como contexto.
 

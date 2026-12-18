@@ -45,6 +45,7 @@ function estado() {
     mensagens: conversa.mensagens,
     nomeHumano: conversa.nomeHumano,
     tema: conversa.tema,
+    mediadorId: mediadorAtual()?.id || null,
     rodando,
     digitando,
   };
@@ -53,6 +54,10 @@ function estado() {
 function transmitir() {
   const dados = `data: ${JSON.stringify(estado())}\n\n`;
   for (const res of clientes) res.write(dados);
+}
+
+function mediadorAtual() {
+  return membros.find(m => m.id === conversa.mediadorId && m.ativo) || null;
 }
 
 function salvarConversa() { gravar(ARQ_CONVERSA, conversa); }
@@ -79,9 +84,15 @@ function montarMensagens(membro) {
     `${conversa.nomeHumano} é um ser humano e tem prioridade: quando ele falar, responda primeiro a ele.`,
     'Responda no idioma em que o humano escreveu.',
     membro.persona ? `Sua personalidade e papel: ${membro.persona}` : '',
+    mediadorAtual() && mediadorAtual().id !== membro.id
+      ? `${mediadorAtual().nome} é o mediador da sala neste momento: respeite as orientações dele e responda ao que ele pedir a você.`
+      : '',
+    mediadorAtual() && mediadorAtual().id === membro.id
+      ? 'Você também é o mediador da sala neste momento. Quando falar como participante, fale normalmente.'
+      : '',
   ].filter(Boolean).join('\n');
 
-  const historico = conversa.mensagens.filter(m => !m.erro).slice(-HISTORICO_MAX);
+  const historico = conversa.mensagens.filter(m => !m.erro && m.autorId !== 'sistema').slice(-HISTORICO_MAX);
   const lista = [];
   for (const m of historico) {
     const proprio = m.autorId === membro.id;
@@ -112,10 +123,17 @@ function respostaSimulada(membro, mensagens) {
   return `${frases[Math.floor(Math.random() * frases.length)]} (modo simulado, respondendo a: "${trecho}")`;
 }
 
-async function chamarIA(membro) {
+async function chamarIA(membro, extraSistema) {
   const mensagens = montarMensagens(membro);
+  if (extraSistema) mensagens[0].content += '\n\n' + extraSistema;
   if (membro.provedor === 'simulado') {
     await new Promise(r => setTimeout(r, 600 + Math.random() * 900));
+    if (extraSistema) {
+      const outros = membros.filter(m => m.ativo && m.id !== membro.id);
+      const falou = new Set(conversa.mensagens.slice(-outros.length).map(m => m.autorId));
+      const escolhido = outros.find(m => !falou.has(m.id)) || outros[0] || membro;
+      return `PRÓXIMO: ${escolhido.nome}\n${escolhido.nome}, sua vez. (mediação simulada)`;
+    }
     return respostaSimulada(membro, mensagens);
   }
   const base = (membro.urlBase || '').replace(/\/+$/, '');
@@ -176,12 +194,82 @@ function mencionados(texto) {
   return membros.filter(m => m.ativo && minusculo.includes('@' + m.nome.toLowerCase()));
 }
 
+function normalizar(t) {
+  return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+// O mediador lê a conversa e decide quem fala agora (ou encerra a vez das IAs).
+async function decisaoDoMediador(mediador, ultimoFalante) {
+  const ativos = membros.filter(m => m.ativo);
+  const instrucao = [
+    'TAREFA DE MEDIAÇÃO: agora você não está falando como participante, e sim organizando a conversa para ninguém atropelar ninguém.',
+    `Escolha quem fala agora entre: ${ativos.map(m => m.nome).join(', ')}.`,
+    `Prioridade absoluta: se ${conversa.nomeHumano} fez uma pergunta ou pedido ainda sem resposta, passe a palavra a quem melhor responde.`,
+    'Dê voz a quem ainda não falou sobre o assunto e evite repetir sempre as mesmas IAs.',
+    `Se o assunto já foi bem respondido, ou se agora é preciso uma decisão de ${conversa.nomeHumano}, responda FIM.`,
+    'Formato obrigatório da resposta:',
+    'Linha 1: PRÓXIMO: <nome exato> ou PRÓXIMO: FIM',
+    'Linha 2 (opcional): uma frase curta de orientação para a sala, por exemplo a pergunta que a próxima IA deve responder. Se for FIM, pode resumir em uma frase para o humano.',
+  ].join('\n');
+  const resposta = await chamarIA(mediador, instrucao);
+  const linhas = resposta.split('\n').map(l => l.trim()).filter(Boolean);
+  const idx = linhas.findIndex(l => /pr[oó]xim[oa]\s*:/i.test(l));
+  let nomeEscolhido = idx >= 0 ? linhas[idx].replace(/^.*pr[oó]xim[oa]\s*:\s*/i, '').replace(/[*_`"']/g, '').trim() : '';
+  const orientacao = linhas.filter((_, i) => i !== idx).join(' ').trim();
+  if (/^fim\b/i.test(nomeEscolhido)) return { fim: true, orientacao };
+  const alvo = normalizar(nomeEscolhido);
+  let escolhido = ativos.find(m => normalizar(m.nome) === alvo)
+    || ativos.find(m => alvo && (alvo.includes(normalizar(m.nome)) || normalizar(m.nome).includes(alvo)));
+  if (!escolhido || (escolhido.id === ultimoFalante && ativos.length > 1)) {
+    // resposta fora do formato ou a mesma IA duas vezes seguidas: segue a ordem
+    const i = ativos.findIndex(m => m.id === ultimoFalante);
+    escolhido = ativos[(i + 1) % ativos.length];
+  }
+  return { escolhido, orientacao };
+}
+
+async function executarMediado(mediador, turnos) {
+  let ultimoFalante = [...conversa.mensagens].reverse().find(m => m.autorId !== 'sistema')?.autorId;
+  for (let t = 0; t < turnos && !pararPedido; t++) {
+    const atual = mediadorAtual();
+    if (!atual) break; // o senhor tirou o mediador no meio
+    mediador = atual;
+    digitando = `${mediador.nome} (mediador)`;
+    transmitir();
+    let decisao;
+    try {
+      decisao = await decisaoDoMediador(mediador, ultimoFalante);
+    } catch (e) {
+      adicionarMensagem(mediador.id, mediador.nome, `Falha ao mediar: ${e.message}`, { erro: true, mediacao: true });
+      break;
+    } finally {
+      digitando = null;
+    }
+    if (decisao.fim) {
+      if (decisao.orientacao) adicionarMensagem(mediador.id, mediador.nome, decisao.orientacao, { mediacao: true });
+      adicionarMensagem('sistema', 'Sala', `${mediador.nome} devolveu a palavra a ${conversa.nomeHumano}.`);
+      break;
+    }
+    if (decisao.orientacao) adicionarMensagem(mediador.id, mediador.nome, decisao.orientacao, { mediacao: true });
+    else adicionarMensagem('sistema', 'Sala', `${mediador.nome} passou a palavra a ${decisao.escolhido.nome}.`);
+    if (pararPedido) break;
+    await vezDe(decisao.escolhido);
+    ultimoFalante = decisao.escolhido.id;
+  }
+}
+
 async function executarRodadas(rodadas, apenas) {
   if (rodando) return;
   rodando = true;
   pararPedido = false;
   transmitir();
   try {
+    const mediador = mediadorAtual();
+    if (mediador && !(apenas && apenas.length)) {
+      const ativos = membros.filter(m => m.ativo).length;
+      await executarMediado(mediador, rodadas * ativos);
+      return;
+    }
     for (let r = 0; r < rodadas && !pararPedido; r++) {
       const fila = apenas && apenas.length ? apenas : membros.filter(m => m.ativo);
       for (const m of fila) {
@@ -318,6 +406,16 @@ const servidor = http.createServer(async (req, res) => {
       const dados = await corpo(req);
       if (typeof dados.nomeHumano === 'string' && dados.nomeHumano.trim()) conversa.nomeHumano = dados.nomeHumano.trim();
       if (typeof dados.tema === 'string') conversa.tema = dados.tema.trim();
+      if (dados.mediadorId !== undefined) {
+        const antes = mediadorAtual();
+        conversa.mediadorId = membros.some(m => m.id === dados.mediadorId) ? dados.mediadorId : null;
+        const depois = mediadorAtual();
+        if ((antes?.id || null) !== (depois?.id || null)) {
+          adicionarMensagem('sistema', 'Sala', depois
+            ? `${depois.nome} agora é o mediador da sala.`
+            : 'A sala está sem mediador: as IAs falam em ordem.');
+        }
+      }
       salvarConversa();
       transmitir();
       return responder(res, 200, { ok: true });

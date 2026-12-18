@@ -44,7 +44,7 @@ const PRESETS = {
 
 const $ = s => document.querySelector(s);
 let senha = localStorage.getItem('sala-senha') || '';
-let estado = { membros: [], mensagens: [], rodando: false, digitando: null, nomeHumano: 'Senhor', tema: '' };
+let estado = { membros: [], mensagens: [], rodando: false, digitando: null, nomeHumano: 'Senhor', tema: '', mediadorId: null };
 let configCarregada = false;
 
 async function api(rota, metodo = 'GET', dados) {
@@ -92,7 +92,7 @@ function desenhar() {
     const li = document.createElement('li');
     if (!m.ativo) li.classList.add('inativo');
     li.innerHTML = `<span class="bolinha" style="background:${m.cor}"></span>
-      <span class="nome">${escapar(m.emoji || '')} ${escapar(m.nome)}
+      <span class="nome">${escapar(m.emoji || '')} ${escapar(m.nome)}${m.id === estado.mediadorId ? '<span class="selo">🎙️ mediador</span>' : ''}
         <span class="sub">${escapar(m.modelo || '')}${m.provedor !== 'simulado' && !m.temChave && !(m.urlBase || '').includes('localhost') ? ' · sem chave' : ''}</span></span>
       <input type="checkbox" title="Na conversa" ${m.ativo ? 'checked' : ''}>`;
     li.querySelector('input').addEventListener('click', ev => {
@@ -102,6 +102,18 @@ function desenhar() {
     li.addEventListener('click', () => abrirDialogo(m));
     lista.appendChild(li);
   }
+
+  const sel = $('#mediador');
+  if (document.activeElement !== sel) {
+    sel.innerHTML = '';
+    sel.add(new Option('Nenhum (falam em ordem)', ''));
+    for (const m of estado.membros.filter(x => x.ativo)) sel.add(new Option(`${m.emoji || ''} ${m.nome}`, m.id));
+    sel.value = estado.mediadorId || '';
+  }
+  const med = estado.membros.find(m => m.id === estado.mediadorId);
+  $('#cargo').hidden = !med;
+  $('#cargo').textContent = med ? `🎙️ ${med.nome}` : '';
+  $('#cargo').title = med ? `${med.nome} é o mediador` : '';
 
   if (!configCarregada) {
     $('#nomeHumano').value = estado.nomeHumano;
@@ -118,13 +130,14 @@ function desenhar() {
       : `<div class="vazio">A sala está vazia.<br>Toque em <b>+ Adicionar IA</b> para colocar a primeira.</div>`;
   } else {
     caixa.innerHTML = estado.mensagens.map(msg => {
+      if (msg.autorId === 'sistema') return `<div class="aviso">${escapar(msg.texto)}</div>`;
       const humano = msg.autorId === 'humano';
       const m = cores[msg.autorId];
       const cor = humano ? '#4f8cff' : (m ? m.cor : '#888');
       const emoji = humano ? '🧑' : (m ? m.emoji || '🤖' : '🤖');
-      return `<div class="msg ${humano ? 'humano' : ''} ${msg.erro ? 'erro' : ''}" style="--cor:${cor}">
+      return `<div class="msg ${humano ? 'humano' : ''} ${msg.erro ? 'erro' : ''} ${msg.mediacao ? 'mediacao' : ''}" style="--cor:${cor}">
         <div class="avatar">${escapar(emoji)}</div>
-        <div class="balao"><div class="autor">${escapar(msg.autorNome)}<time>${hora(msg.hora)}</time></div>
+        <div class="balao"><div class="autor">${escapar(msg.autorNome)}${msg.mediacao ? '<span class="selo">🎙️ mediação</span>' : ''}<time>${hora(msg.hora)}</time></div>
         <div class="texto">${escapar(msg.texto)}</div></div></div>`;
     }).join('');
   }
@@ -160,6 +173,7 @@ $('#btnParar').addEventListener('click', () => api('/api/parar', 'POST'));
 $('#btnSalvarConfig').addEventListener('click', () =>
   api('/api/config', 'POST', { nomeHumano: $('#nomeHumano').value, tema: $('#tema').value }));
 $('#btnLimpar').addEventListener('click', () => { if (confirm('Apagar toda a conversa?')) api('/api/limpar', 'POST'); });
+$('#mediador').addEventListener('change', e => api('/api/config', 'POST', { mediadorId: e.target.value || null }));
 $('#btnMenu').addEventListener('click', () => $('#painel').classList.toggle('aberto'));
 
 // ---------- diálogo de membro ----------

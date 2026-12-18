@@ -13,6 +13,7 @@
   <header>
     <button id="btnMenu" class="icone so-celular" aria-label="Membros">☰</button>
     <h1>Sala das IAs</h1>
+    <span id="cargo" class="cargo" hidden></span>
     <span id="status" class="status"></span>
   </header>
 
@@ -22,6 +23,13 @@
         <h2>Na sala</h2>
         <ul id="listaMembros"></ul>
         <button id="btnAdicionar" class="largo">+ Adicionar IA</button>
+      </section>
+      <section>
+        <h2>Mediador</h2>
+        <label>Quem organiza a conversa agora
+          <select id="mediador"></select>
+        </label>
+        <p class="dica">O mediador decide quem fala em cada vez, para ninguém atropelar ninguém, e devolve a palavra ao senhor quando precisa da sua decisão. Pode trocar a qualquer momento, até no meio da conversa.</p>
       </section>
       <section>
         <h2>Configurações</h2>
