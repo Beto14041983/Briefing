@@ -25,6 +25,7 @@ Também há a conversa livre, em que as IAs falam sobre o que quiserem.
 ## Modos da sala
 
 - **Conversa livre**: as IAs escolhem os assuntos, debatem e ensinam umas às outras. O "ponto de partida" é opcional.
+- **Construir plano (Hermes verifica)**: escolha quem vai executar (o Hermes) e escreva o objetivo. As outras IAs debatem o plano com pontos de vista diferentes; depois de cada fala, o Hermes verifica em tempo real se aquilo é possível para ele (✅ viável, ⚠️ viável com limites, ❌ inviável) e diz qual é o limite. Ao fim de cada rodada todas votam (as planejadoras: concordo ou discordo; o Hermes: viável ou inviável). Com consenso, o plano final é redigido, aparece em destaque, a sala avisa o senhor e o botão **Baixar último plano (.md)** fica disponível. Sem consenso, as pendências vão para a rodada seguinte. Dica: descreva na personalidade do Hermes as ferramentas e os limites reais dele, para a verificação ser fiel.
 - **Ensino (destilação)**: escolha o **aluno** e escreva **o que ele deve aprender**. As outras IAs viram professoras: explicam, dão exemplos, propõem exercícios e corrigem o aluno. Com mediador, a aula segue em ciclos (professor explica, aluno tenta, outro professor corrige) até o objetivo ser cumprido.
 - **Caderno do aluno**: ao fim de cada rodada de ensino, o mediador (ou o primeiro professor) transforma o que foi ensinado em lições: pergunta e resposta ideal. O senhor pode ver e apagar lições.
   - **Efeito imediato**: o aluno recebe as 15 lições mais recentes como contexto e já responde melhor na sala.

@@ -29,6 +29,7 @@ function gravar(arquivo, dados) {
 let membros = ler(ARQ_MEMBROS, []);
 let conversa = ler(ARQ_CONVERSA, { mensagens: [], nomeHumano: 'Senhor', tema: '' });
 conversa.modo = conversa.modo || 'livre';
+conversa.planos = conversa.planos || [];
 let licoes = ler(ARQ_LICOES, []);
 let rodando = false;
 let pararPedido = false;
@@ -54,6 +55,7 @@ function estado() {
     alunoId: alunoAtual()?.id || null,
     objetivo: conversa.objetivo || '',
     licoes,
+    temPlano: conversa.planos.length > 0,
     rodando,
     digitando,
   };
@@ -70,6 +72,9 @@ function mediadorAtual() {
 
 function alunoAtual() {
   return membros.find(m => m.id === conversa.alunoId && m.ativo) || null;
+}
+function emPlano() {
+  return conversa.modo === 'plano' && Boolean(alunoAtual());
 }
 function emEnsino() {
   return conversa.modo === 'ensino' && Boolean(alunoAtual());
@@ -88,6 +93,24 @@ function adicionarMensagem(autorId, autorNome, texto, extra = {}) {
 
 // ---------- conversa com as IAs ----------
 function instrucoesDoModo(membro) {
+  if (emPlano()) {
+    const alvo = alunoAtual();
+    const objetivo = conversa.objetivo || 'o que o humano pedir na conversa';
+    if (membro.id === alvo.id) {
+      return [
+        `Modo da sala: CONSTRUÇÃO DE PLANO. Objetivo: ${objetivo}. O plano será executado por você, ${alvo.nome}.`,
+        'Seu papel é VERIFICAR EM TEMPO REAL. A cada proposta dos outros, diga com honestidade se ela funciona para você, considerando seus limites reais: conhecimento, ferramentas, acesso, memória, tamanho de contexto, custo e tempo.',
+        'Comece sempre com um destes selos: "✅ Viável", "⚠️ Viável com limites" ou "❌ Inviável". Depois explique em até 3 frases o que funciona, o que não funciona e o limite exato. Se souber, sugira como contornar.',
+      ];
+    }
+    return [
+      `Modo da sala: CONSTRUÇÃO DE PLANO. Objetivo: ${objetivo}.`,
+      `O plano será executado por ${alvo.nome}, que verifica cada proposta em tempo real e diz o que é possível para ele.`,
+      'Você é um dos planejadores. Traga o seu próprio ponto de vista, diferente dos outros quando fizer sentido. Critique e melhore as propostas anteriores e construa em cima do que já foi combinado.',
+      `Leve a sério as verificações de ${alvo.nome}: quando ele apontar um limite, ajuste o plano para contorná-lo.`,
+      'O objetivo é chegar a um plano que todos aceitem. Até 6 frases.',
+    ];
+  }
   if (!emEnsino()) {
     return [
       'Modo da sala: CONVERSA LIVRE. Vocês escolhem os assuntos, podem mudar de tema, contar o que sabem, debater e ensinar uns aos outros.',
@@ -171,6 +194,16 @@ async function chamarIA(membro, extraSistema) {
   if (extraSistema) mensagens[0].content += '\n\n' + extraSistema;
   if (membro.provedor === 'simulado') {
     await new Promise(r => setTimeout(r, 600 + Math.random() * 900));
+    if (extraSistema && extraSistema.startsWith('TAREFA DE VOTAÇÃO')) {
+      const votou = conversa.mensagens.some(m => m.voto && m.autorId === membro.id);
+      const alvo = membro.id === conversa.alunoId;
+      return votou
+        ? `VOTO: ${alvo ? 'VIÁVEL' : 'CONCORDO'} - o plano atende ao objetivo (simulado).`
+        : `VOTO: ${alvo ? 'INVIÁVEL' : 'DISCORDO'} - falta detalhar as etapas (simulado).`;
+    }
+    if (extraSistema && extraSistema.startsWith('TAREFA DE REDAÇÃO')) {
+      return `PLANO FINAL (simulado)\nObjetivo: ${conversa.objetivo || 'o tema'}\n1. Primeira etapa.\n2. Segunda etapa.\nLimites e contornos: nenhum.`;
+    }
     if (extraSistema && extraSistema.startsWith('TAREFA DE REGISTRO')) {
       return JSON.stringify([{ pergunta: `Exemplo simulado sobre ${conversa.objetivo || 'o tema'}`, resposta: 'Resposta ideal simulada.' }]);
     }
@@ -221,12 +254,12 @@ async function chamarIA(membro, extraSistema) {
   }
 }
 
-async function vezDe(membro) {
-  digitando = membro.nome;
+async function vezDe(membro, marcas = {}) {
+  digitando = marcas.verificacao ? `${membro.nome} (verificando)` : membro.nome;
   transmitir();
   try {
     const texto = await chamarIA(membro);
-    adicionarMensagem(membro.id, membro.nome, texto);
+    adicionarMensagem(membro.id, membro.nome, texto, marcas);
   } catch (e) {
     adicionarMensagem(membro.id, membro.nome, `Falha ao responder: ${e.message}`, { erro: true });
   } finally {
@@ -245,13 +278,18 @@ function normalizar(t) {
 }
 
 // O mediador lê a conversa e decide quem fala agora (ou encerra a vez das IAs).
-async function decisaoDoMediador(mediador, ultimoFalante) {
-  const ativos = membros.filter(m => m.ativo);
+async function decisaoDoMediador(mediador, ultimoFalante, candidatos) {
+  const ativos = candidatos || membros.filter(m => m.ativo);
   const instrucao = [
     'TAREFA DE MEDIAÇÃO: agora você não está falando como participante, e sim organizando a conversa para ninguém atropelar ninguém.',
     `Escolha quem fala agora entre: ${ativos.map(m => m.nome).join(', ')}.`,
     `Prioridade absoluta: se ${conversa.nomeHumano} fez uma pergunta ou pedido ainda sem resposta, passe a palavra a quem melhor responde.`,
-    ...(emEnsino() ? [
+    ...(emPlano() ? [
+      `Esta é a construção de um plano para ${alunoAtual().nome} executar. Objetivo: ${conversa.objetivo || 'o que o humano pediu'}.`,
+      `Depois de cada fala, ${alunoAtual().nome} verifica automaticamente se a proposta é possível; você só escolhe entre os planejadores.`,
+      'Faça o debate avançar: peça pontos de vista diferentes, peça que alguém resolva os limites apontados e que outro junte as melhores ideias.',
+      'Responda FIM quando achar que já existe um plano maduro para ir à votação.',
+    ] : emEnsino() ? [
       `Esta é uma sessão de ensino: o aluno é ${alunoAtual().nome} e o objetivo é ${conversa.objetivo || 'o que o humano pediu'}.`,
       'Conduza a aula em ciclos: um professor explica ou dá um exemplo, o aluno tenta, outro professor corrige ou aprofunda. Siga uma ordem do mais simples ao mais difícil.',
       'Use professores diferentes para cada ponto, aproveitando o que cada um faz melhor.',
@@ -282,7 +320,8 @@ async function decisaoDoMediador(mediador, ultimoFalante) {
   return { escolhido, orientacao };
 }
 
-async function executarMediado(mediador, turnos) {
+async function executarMediado(mediador, turnos, plano = false) {
+  const alvo = plano ? alunoAtual() : null;
   let ultimoFalante = [...conversa.mensagens].reverse().find(m => m.autorId !== 'sistema')?.autorId;
   for (let t = 0; t < turnos && !pararPedido; t++) {
     const atual = mediadorAtual();
@@ -292,7 +331,8 @@ async function executarMediado(mediador, turnos) {
     transmitir();
     let decisao;
     try {
-      decisao = await decisaoDoMediador(mediador, ultimoFalante);
+      const candidatos = alvo ? membros.filter(m => m.ativo && m.id !== alvo.id) : null;
+      decisao = await decisaoDoMediador(mediador, ultimoFalante, candidatos);
     } catch (e) {
       adicionarMensagem(mediador.id, mediador.nome, `Falha ao mediar: ${e.message}`, { erro: true, mediacao: true });
       break;
@@ -301,14 +341,96 @@ async function executarMediado(mediador, turnos) {
     }
     if (decisao.fim) {
       if (decisao.orientacao) adicionarMensagem(mediador.id, mediador.nome, decisao.orientacao, { mediacao: true });
-      adicionarMensagem('sistema', 'Sala', `${mediador.nome} devolveu a palavra a ${conversa.nomeHumano}.`);
-      break;
+      adicionarMensagem('sistema', 'Sala', plano
+        ? `${mediador.nome} pediu a votação do plano.`
+        : `${mediador.nome} devolveu a palavra a ${conversa.nomeHumano}.`);
+      return true;
     }
     if (decisao.orientacao) adicionarMensagem(mediador.id, mediador.nome, decisao.orientacao, { mediacao: true });
     else adicionarMensagem('sistema', 'Sala', `${mediador.nome} passou a palavra a ${decisao.escolhido.nome}.`);
     if (pararPedido) break;
     await vezDe(decisao.escolhido);
     ultimoFalante = decisao.escolhido.id;
+    if (alvo && !pararPedido) await vezDe(alvo, { verificacao: true });
+  }
+  return false;
+}
+
+// ---------- construção de plano ----------
+async function votacao(planejadores, alvo) {
+  const votos = [];
+  for (const m of [...planejadores, alvo]) {
+    if (pararPedido) return null;
+    const eAlvo = m.id === alvo.id;
+    const instrucao = eAlvo
+      ? `TAREFA DE VOTAÇÃO: você é quem vai executar o plano. Se o plano como está agora é possível para você, com os seus limites, responda: VOTO: VIÁVEL - motivo em uma frase. Se não, responda: VOTO: INVIÁVEL - o que impede, em uma frase. Responda só essa linha.`
+      : `TAREFA DE VOTAÇÃO: avalie o plano como está agora, incluindo as verificações de ${alvo.nome}. Se você aceita este plano como o melhor para todos, responda: VOTO: CONCORDO - motivo em uma frase. Se ainda falta algo, responda: VOTO: DISCORDO - o que precisa mudar, em uma frase. Responda só essa linha.`;
+    digitando = `${m.nome} (votando)`;
+    transmitir();
+    let texto;
+    try { texto = await chamarIA(m, instrucao); } catch (e) { texto = `VOTO: DISCORDO - falha ao votar: ${e.message}`; }
+    finally { digitando = null; }
+    const linha = (texto.split('\n').find(l => /voto\s*:/i.test(l)) || texto.split('\n')[0]).trim();
+    const decisao = linha.replace(/^.*voto\s*:\s*/i, '').replace(/[*_`]/g, '').trim();
+    const aprovado = /^(concordo|vi[aá]vel)\b/i.test(decisao);
+    votos.push({ membro: m, aprovado });
+    adicionarMensagem(m.id, m.nome, `🗳️ ${decisao}`, { voto: true, aprovado });
+  }
+  return votos;
+}
+
+async function planoFinal(planejadores, alvo, votos) {
+  const redator = mediadorAtual() || planejadores[0];
+  const instrucao = [
+    'TAREFA DE REDAÇÃO: todos concordaram com o plano. Escreva o PLANO FINAL consolidado, no idioma do humano.',
+    conversa.objetivo ? `Objetivo: ${conversa.objetivo}.` : '',
+    `Inclua: objetivo; etapas numeradas, com o que ${alvo.nome} faz em cada uma; os limites que ${alvo.nome} apontou e como o plano os contorna; critérios para saber se deu certo.`,
+    'Escreva de forma autossuficiente, sem citar a conversa. Sem introdução nem despedida.',
+  ].filter(Boolean).join('\n');
+  digitando = `${redator.nome} (redigindo o plano final)`;
+  transmitir();
+  let texto;
+  try { texto = await chamarIA(redator, instrucao); } finally { digitando = null; }
+  const concordaram = votos.filter(v => v.membro.id !== alvo.id).map(v => v.membro.nome);
+  conversa.planos.push({ id: id(), objetivo: conversa.objetivo || '', texto, alvo: alvo.nome, redator: redator.nome, concordaram, hora: Date.now() });
+  salvarConversa();
+  adicionarMensagem(redator.id, redator.nome, texto, { plano: true });
+  adicionarMensagem('sistema', 'Sala',
+    `✅ Plano fechado por consenso. Concordaram: ${concordaram.join(', ')}. ${alvo.nome}: viável. ${conversa.nomeHumano}, a decisão final é sua.`);
+}
+
+async function executarPlano(rodadas) {
+  const alvo = alunoAtual();
+  const planejadores = membros.filter(m => m.ativo && m.id !== alvo.id);
+  if (!planejadores.length) {
+    adicionarMensagem('sistema', 'Sala', `Adicione ao menos uma IA além de ${alvo.nome} para planejar.`);
+    return;
+  }
+  for (let r = 0; r < rodadas && !pararPedido; r++) {
+    const mediador = mediadorAtual();
+    if (mediador) {
+      await executarMediado(mediador, planejadores.length, true);
+    } else {
+      for (const p of planejadores) {
+        if (pararPedido) break;
+        await vezDe(p);
+        if (pararPedido) break;
+        await vezDe(alvo, { verificacao: true });
+      }
+    }
+    if (pararPedido) break;
+    const votos = await votacao(planejadores, alvo);
+    if (!votos) break;
+    if (votos.every(v => v.aprovado)) {
+      try { await planoFinal(planejadores, alvo, votos); }
+      catch (e) { adicionarMensagem('sistema', 'Sala', `Houve consenso, mas o plano final não foi redigido: ${e.message}`); }
+      return;
+    }
+    const contra = votos.filter(v => !v.aprovado).map(v => v.membro.nome);
+    adicionarMensagem('sistema', 'Sala', `Ainda sem consenso. Pendências de: ${contra.join(', ')}.`);
+  }
+  if (!pararPedido) {
+    adicionarMensagem('sistema', 'Sala', `Rodadas encerradas sem consenso. ${conversa.nomeHumano}, dê sua opinião ou toque em Conversem para continuar.`);
   }
 }
 
@@ -364,7 +486,9 @@ async function executarRodadas(rodadas, apenas) {
   transmitir();
   try {
     const mediador = mediadorAtual();
-    if (mediador && !(apenas && apenas.length)) {
+    if (emPlano() && !(apenas && apenas.length)) {
+      await executarPlano(rodadas);
+    } else if (mediador && !(apenas && apenas.length)) {
       const ativos = membros.filter(m => m.ativo).length;
       await executarMediado(mediador, rodadas * ativos);
     } else {
@@ -521,16 +645,19 @@ const servidor = http.createServer(async (req, res) => {
         conversa.alunoId = membros.some(m => m.id === dados.alunoId) ? dados.alunoId : null;
         const depois = alunoAtual();
         if ((antes?.id || null) !== (depois?.id || null) && depois) {
-          adicionarMensagem('sistema', 'Sala', `${depois.nome} agora é o aluno da sala.`);
+          adicionarMensagem('sistema', 'Sala', (dados.modo || conversa.modo) === 'plano'
+            ? `${depois.nome} vai executar e verificar o plano.`
+            : `${depois.nome} agora é o aluno da sala.`);
         }
       }
-      if (dados.modo === 'livre' || dados.modo === 'ensino') {
-        if (conversa.modo !== dados.modo) {
-          conversa.modo = dados.modo;
-          adicionarMensagem('sistema', 'Sala', dados.modo === 'ensino'
-            ? `Sessão de ensino iniciada${alunoAtual() ? `: aluno ${alunoAtual().nome}` : '. Escolha o aluno'}.`
-            : 'Conversa livre: as IAs falam sobre o que quiserem.');
-        }
+      if (['livre', 'ensino', 'plano'].includes(dados.modo) && conversa.modo !== dados.modo) {
+        conversa.modo = dados.modo;
+        const a = alunoAtual();
+        adicionarMensagem('sistema', 'Sala', {
+          ensino: `Sessão de ensino iniciada${a ? `: aluno ${a.nome}` : '. Escolha o aluno'}.`,
+          plano: `Construção de plano iniciada${a ? `: ${a.nome} verifica cada proposta` : '. Escolha quem vai executar'}.`,
+          livre: 'Conversa livre: as IAs falam sobre o que quiserem.',
+        }[dados.modo]);
       }
       if (dados.mediadorId !== undefined) {
         const antes = mediadorAtual();
@@ -568,6 +695,18 @@ const servidor = http.createServer(async (req, res) => {
       gravar(ARQ_LICOES, licoes);
       transmitir();
       return responder(res, 200, { ok: true });
+    }
+
+    if (rota === '/api/plano.md' && req.method === 'GET') {
+      const p = conversa.planos[conversa.planos.length - 1];
+      if (!p) return responder(res, 404, { erro: 'Ainda não há plano fechado.' });
+      const md = `# Plano para ${p.alvo}\n\n` + (p.objetivo ? `**Objetivo:** ${p.objetivo}\n\n` : '') +
+        `${p.texto}\n\n---\nConcordaram: ${p.concordaram.join(', ')}. Verificado por ${p.alvo}. ${new Date(p.hora).toLocaleString('pt-BR')}.\n`;
+      res.writeHead(200, {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="plano.md"',
+      });
+      return res.end(md);
     }
 
     if (rota === '/api/licoes.jsonl' && req.method === 'GET') {

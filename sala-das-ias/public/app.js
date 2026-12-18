@@ -92,7 +92,7 @@ function desenhar() {
     const li = document.createElement('li');
     if (!m.ativo) li.classList.add('inativo');
     li.innerHTML = `<span class="bolinha" style="background:${m.cor}"></span>
-      <span class="nome">${escapar(m.emoji || '')} ${escapar(m.nome)}${m.id === estado.mediadorId ? '<span class="selo">🎙️ mediador</span>' : ''}${estado.modo === 'ensino' && m.id === estado.alunoId ? '<span class="selo">🎓 aluno</span>' : ''}
+      <span class="nome">${escapar(m.emoji || '')} ${escapar(m.nome)}${m.id === estado.mediadorId ? '<span class="selo">🎙️ mediador</span>' : ''}${estado.modo === 'ensino' && m.id === estado.alunoId ? '<span class="selo">🎓 aluno</span>' : ''}${estado.modo === 'plano' && m.id === estado.alunoId ? '<span class="selo">🔎 verifica</span>' : ''}
         <span class="sub">${escapar(m.modelo || '')}${m.provedor !== 'simulado' && !m.temChave && !(m.urlBase || '').includes('localhost') ? ' · sem chave' : ''}</span></span>
       <input type="checkbox" title="Na conversa" ${m.ativo ? 'checked' : ''}>`;
     li.querySelector('input').addEventListener('click', ev => {
@@ -112,16 +112,27 @@ function desenhar() {
   }
   const med = estado.membros.find(m => m.id === estado.mediadorId);
   const aluno = estado.membros.find(m => m.id === estado.alunoId);
-  const partes = [estado.modo === 'ensino' ? `🎓 Ensino${aluno ? ': ' + aluno.nome : ''}` : '💬 Livre'];
+  const partes = [{
+    ensino: `🎓 Ensino${aluno ? ': ' + aluno.nome : ''}`,
+    plano: `📋 Plano${aluno ? ' para ' + aluno.nome : ''}`,
+    livre: '💬 Livre',
+  }[estado.modo]];
   if (med) partes.push(`🎙️ ${med.nome}`);
   $('#cargo').hidden = false;
   $('#cargo').textContent = partes.join(' · ');
 
   if (document.activeElement !== $('#modo')) $('#modo').value = estado.modo;
-  $('#blocoEnsino').hidden = estado.modo !== 'ensino';
-  $('#dicaModo').textContent = estado.modo === 'ensino'
-    ? 'As outras IAs viram professoras do aluno. Ao fim de cada rodada, as lições são registradas no caderno dele.'
-    : 'As IAs conversam sobre o que quiserem. O senhor entra quando quiser.';
+  $('#blocoEnsino').hidden = estado.modo === 'livre';
+  $('#blocoCaderno').hidden = estado.modo !== 'ensino';
+  $('#btnBaixarPlano').hidden = !(estado.modo === 'plano' && estado.temPlano);
+  $('#btnBaixarPlano').href = '/api/plano.md?senha=' + encodeURIComponent(senha);
+  $('#rotuloAluno').textContent = estado.modo === 'plano' ? 'Quem vai executar e verificar o plano' : 'Aluno (a IA que vai aprender)';
+  $('#rotuloObjetivo').textContent = estado.modo === 'plano' ? 'Qual é o objetivo do plano' : 'O que o aluno deve aprender';
+  $('#dicaModo').textContent = {
+    ensino: 'As outras IAs viram professoras do aluno. Ao fim de cada rodada, as lições são registradas no caderno dele.',
+    plano: 'As outras IAs debatem o plano com pontos de vista diferentes. Depois de cada fala, quem executa diz se é viável. Ao fim de cada rodada todas votam; com consenso, o plano final é redigido e o senhor é avisado.',
+    livre: 'As IAs conversam sobre o que quiserem. O senhor entra quando quiser.',
+  }[estado.modo];
   const selAluno = $('#aluno');
   if (document.activeElement !== selAluno) {
     selAluno.innerHTML = '';
@@ -157,9 +168,9 @@ function desenhar() {
       const m = cores[msg.autorId];
       const cor = humano ? '#4f8cff' : (m ? m.cor : '#888');
       const emoji = humano ? '🧑' : (m ? m.emoji || '🤖' : '🤖');
-      return `<div class="msg ${humano ? 'humano' : ''} ${msg.erro ? 'erro' : ''} ${msg.mediacao ? 'mediacao' : ''}" style="--cor:${cor}">
+      return `<div class="msg ${humano ? 'humano' : ''} ${msg.erro ? 'erro' : ''} ${msg.mediacao ? 'mediacao' : ''} ${msg.verificacao ? 'verificacao' : ''} ${msg.voto ? 'voto ' + (msg.aprovado ? 'sim' : 'nao') : ''} ${msg.plano ? 'plano' : ''}" style="--cor:${cor}">
         <div class="avatar">${escapar(emoji)}</div>
-        <div class="balao"><div class="autor">${escapar(msg.autorNome)}${msg.mediacao ? '<span class="selo">🎙️ mediação</span>' : ''}<time>${hora(msg.hora)}</time></div>
+        <div class="balao"><div class="autor">${escapar(msg.autorNome)}${msg.mediacao ? '<span class="selo">🎙️ mediação</span>' : ''}${msg.verificacao ? '<span class="selo">🔎 verificação</span>' : ''}${msg.voto ? '<span class="selo">voto</span>' : ''}${msg.plano ? '<span class="selo">📋 plano final</span>' : ''}<time>${hora(msg.hora)}</time></div>
         <div class="texto">${escapar(msg.texto)}</div></div></div>`;
     }).join('');
   }

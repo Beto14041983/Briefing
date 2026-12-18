@@ -29,21 +29,25 @@
         <label>O que a sala faz agora
           <select id="modo">
             <option value="livre">Conversa livre</option>
+            <option value="plano">Construir plano (Hermes verifica)</option>
             <option value="ensino">Ensino (destilação)</option>
           </select>
         </label>
         <div id="blocoEnsino" hidden>
-          <label>Aluno (a IA que vai aprender)
+          <label><span id="rotuloAluno">Aluno (a IA que vai aprender)</span>
             <select id="aluno"></select>
           </label>
-          <label>O que o aluno deve aprender
+          <label><span id="rotuloObjetivo">O que o aluno deve aprender</span>
             <textarea id="objetivo" rows="3" placeholder="Ex.: escrever roteiros de aula no estilo da Incantato"></textarea>
           </label>
           <button id="btnSalvarObjetivo" class="largo secundario">Salvar objetivo</button>
+          <a id="btnBaixarPlano" class="largo botao-link" href="/api/plano.md" download hidden>Baixar último plano (.md)</a>
+          <div id="blocoCaderno">
           <p class="dica" id="resumoCaderno"></p>
           <button id="btnVerCaderno" class="largo secundario">Ver caderno do aluno</button>
           <button id="btnGerarLicoes" class="largo secundario">Registrar lições agora</button>
           <a id="btnBaixar" class="largo botao-link" href="/api/licoes.jsonl" download>Baixar lições para treino (.jsonl)</a>
+          </div>
         </div>
         <p class="dica" id="dicaModo"></p>
       </section>
