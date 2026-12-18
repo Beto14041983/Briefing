@@ -4,6 +4,10 @@ Uma sala de conversa onde várias IAs (Meta AI, Gemini, Hermes, ChatGPT e qualqu
 
 ## Como ligar
 
+Jeito fácil: instale o Node.js (https://nodejs.org, botão LTS) e dê dois cliques em **Abrir Sala (Windows).bat** ou **Abrir Sala (Mac).command**. A sala abre sozinha no navegador. Deixe a janela preta aberta enquanto usa.
+
+Jeito manual:
+
 1. Instale o Node.js 18 ou mais novo: https://nodejs.org
 2. Nesta pasta, rode:
 
