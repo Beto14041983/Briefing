@@ -16,6 +16,20 @@ Uma sala de conversa onde várias IAs (Meta AI, Gemini, Hermes, ChatGPT e qualqu
 
 Para proteger a sala com senha: `SENHA=minhasenha node server.js` (no Windows PowerShell: `$env:SENHA="minhasenha"; node server.js`).
 
+## Para que serve
+
+Destilação de IA: várias IAs professoras ensinam uma IA aluna (por exemplo, o Hermes). O senhor diz o que quer que o aluno aprenda, o mediador organiza a aula, e o que for ensinado vira lições no caderno do aluno, prontas para treinar o modelo.
+
+Também há a conversa livre, em que as IAs falam sobre o que quiserem.
+
+## Modos da sala
+
+- **Conversa livre**: as IAs escolhem os assuntos, debatem e ensinam umas às outras. O "ponto de partida" é opcional.
+- **Ensino (destilação)**: escolha o **aluno** e escreva **o que ele deve aprender**. As outras IAs viram professoras: explicam, dão exemplos, propõem exercícios e corrigem o aluno. Com mediador, a aula segue em ciclos (professor explica, aluno tenta, outro professor corrige) até o objetivo ser cumprido.
+- **Caderno do aluno**: ao fim de cada rodada de ensino, o mediador (ou o primeiro professor) transforma o que foi ensinado em lições: pergunta e resposta ideal. O senhor pode ver e apagar lições.
+  - **Efeito imediato**: o aluno recebe as 15 lições mais recentes como contexto e já responde melhor na sala.
+  - **Efeito permanente**: o botão **Baixar lições para treino (.jsonl)** gera o arquivo no formato de conversa usado por Unsloth, Axolotl e similares para ajuste fino do Hermes. É esse treino que grava o conhecimento no modelo.
+
 ## Como usar
 
 - **+ Adicionar IA**: escolha o serviço, cole a chave da API e salve. **Testar** confirma se ela responde.
@@ -24,7 +38,6 @@ Para proteger a sala com senha: `SENHA=minhasenha node server.js` (no Windows Po
 - **Conversem**: as IAs seguem conversando entre si pelo número de rodadas escolhido. O senhor pode entrar a qualquer momento; **Parar** interrompe.
 - **Mediador**: no painel, escolha qual IA organiza a conversa naquele momento. Ela decide quem fala em cada vez, passa a palavra com uma orientação curta, evita que uma IA atropele a outra e devolve a palavra ao senhor quando precisa da sua decisão. Pode trocar de mediador ou tirá-lo a qualquer momento, até no meio da conversa. Sem mediador, as IAs falam em ordem. Uma mensagem com @Nome vai direto para a IA chamada.
 - **Personalidade e papel**: dá a cada IA uma função (crítico, professor, pesquisador...).
-- **Tema da conversa**: assunto que todas recebem como contexto.
 
 ## Que IAs entram
 

@@ -44,7 +44,7 @@ const PRESETS = {
 
 const $ = s => document.querySelector(s);
 let senha = localStorage.getItem('sala-senha') || '';
-let estado = { membros: [], mensagens: [], rodando: false, digitando: null, nomeHumano: 'Senhor', tema: '', mediadorId: null };
+let estado = { membros: [], mensagens: [], rodando: false, digitando: null, nomeHumano: 'Senhor', tema: '', mediadorId: null, modo: 'livre', alunoId: null, objetivo: '', licoes: [] };
 let configCarregada = false;
 
 async function api(rota, metodo = 'GET', dados) {
@@ -92,7 +92,7 @@ function desenhar() {
     const li = document.createElement('li');
     if (!m.ativo) li.classList.add('inativo');
     li.innerHTML = `<span class="bolinha" style="background:${m.cor}"></span>
-      <span class="nome">${escapar(m.emoji || '')} ${escapar(m.nome)}${m.id === estado.mediadorId ? '<span class="selo">🎙️ mediador</span>' : ''}
+      <span class="nome">${escapar(m.emoji || '')} ${escapar(m.nome)}${m.id === estado.mediadorId ? '<span class="selo">🎙️ mediador</span>' : ''}${estado.modo === 'ensino' && m.id === estado.alunoId ? '<span class="selo">🎓 aluno</span>' : ''}
         <span class="sub">${escapar(m.modelo || '')}${m.provedor !== 'simulado' && !m.temChave && !(m.urlBase || '').includes('localhost') ? ' · sem chave' : ''}</span></span>
       <input type="checkbox" title="Na conversa" ${m.ativo ? 'checked' : ''}>`;
     li.querySelector('input').addEventListener('click', ev => {
@@ -111,11 +111,33 @@ function desenhar() {
     sel.value = estado.mediadorId || '';
   }
   const med = estado.membros.find(m => m.id === estado.mediadorId);
-  $('#cargo').hidden = !med;
-  $('#cargo').textContent = med ? `🎙️ ${med.nome}` : '';
-  $('#cargo').title = med ? `${med.nome} é o mediador` : '';
+  const aluno = estado.membros.find(m => m.id === estado.alunoId);
+  const partes = [estado.modo === 'ensino' ? `🎓 Ensino${aluno ? ': ' + aluno.nome : ''}` : '💬 Livre'];
+  if (med) partes.push(`🎙️ ${med.nome}`);
+  $('#cargo').hidden = false;
+  $('#cargo').textContent = partes.join(' · ');
+
+  if (document.activeElement !== $('#modo')) $('#modo').value = estado.modo;
+  $('#blocoEnsino').hidden = estado.modo !== 'ensino';
+  $('#dicaModo').textContent = estado.modo === 'ensino'
+    ? 'As outras IAs viram professoras do aluno. Ao fim de cada rodada, as lições são registradas no caderno dele.'
+    : 'As IAs conversam sobre o que quiserem. O senhor entra quando quiser.';
+  const selAluno = $('#aluno');
+  if (document.activeElement !== selAluno) {
+    selAluno.innerHTML = '';
+    selAluno.add(new Option('Escolha o aluno', ''));
+    for (const m of estado.membros.filter(x => x.ativo)) selAluno.add(new Option(`${m.emoji || ''} ${m.nome}`, m.id));
+    selAluno.value = estado.alunoId || '';
+  }
+  const doAluno = aluno ? estado.licoes.filter(l => l.aluno === aluno.nome).length : 0;
+  $('#resumoCaderno').textContent = `Caderno: ${estado.licoes.length} ${estado.licoes.length === 1 ? 'lição' : 'lições'}` +
+    (aluno && doAluno !== estado.licoes.length ? ` (${doAluno} de ${aluno.nome})` : '') + '.';
+  $('#btnGerarLicoes').disabled = estado.rodando || !aluno;
+  $('#btnBaixar').href = '/api/licoes.jsonl?senha=' + encodeURIComponent(senha);
+  if ($('#dialogoCaderno').open) desenharCaderno();
 
   if (!configCarregada) {
+    $('#objetivo').value = estado.objetivo;
     $('#nomeHumano').value = estado.nomeHumano;
     $('#tema').value = estado.tema;
     configCarregada = true;
@@ -173,6 +195,28 @@ $('#btnParar').addEventListener('click', () => api('/api/parar', 'POST'));
 $('#btnSalvarConfig').addEventListener('click', () =>
   api('/api/config', 'POST', { nomeHumano: $('#nomeHumano').value, tema: $('#tema').value }));
 $('#btnLimpar').addEventListener('click', () => { if (confirm('Apagar toda a conversa?')) api('/api/limpar', 'POST'); });
+$('#modo').addEventListener('change', e => api('/api/config', 'POST', { modo: e.target.value }));
+$('#aluno').addEventListener('change', e => api('/api/config', 'POST', { alunoId: e.target.value || null }));
+$('#btnSalvarObjetivo').addEventListener('click', () => api('/api/config', 'POST', { objetivo: $('#objetivo').value }));
+$('#btnGerarLicoes').addEventListener('click', async () => {
+  const r = await api('/api/licoes/gerar', 'POST');
+  if (!r.ok) alert(r.erro);
+});
+function desenharCaderno() {
+  const lista = $('#listaLicoes');
+  lista.innerHTML = estado.licoes.length ? '' : '<p class="dica">Ainda não há lições. Elas aparecem ao fim de cada rodada de ensino.</p>';
+  for (const l of [...estado.licoes].reverse()) {
+    const div = document.createElement('div');
+    div.className = 'licao';
+    div.innerHTML = `<div class="p">${escapar(l.pergunta)}</div><div class="r">${escapar(l.resposta)}</div>
+      <div class="meta"><span>${escapar(l.aluno || '')} · registrada por ${escapar(l.registradoPor || '')} · ${new Date(l.hora).toLocaleString('pt-BR')}</span>
+      <button class="perigo">Apagar</button></div>`;
+    div.querySelector('button').addEventListener('click', () => api('/api/licoes/' + l.id, 'DELETE'));
+    lista.appendChild(div);
+  }
+}
+$('#btnVerCaderno').addEventListener('click', () => { desenharCaderno(); $('#dialogoCaderno').showModal(); });
+$('#btnFecharCaderno').addEventListener('click', () => $('#dialogoCaderno').close());
 $('#mediador').addEventListener('change', e => api('/api/config', 'POST', { mediadorId: e.target.value || null }));
 $('#btnMenu').addEventListener('click', () => $('#painel').classList.toggle('aberto'));
 

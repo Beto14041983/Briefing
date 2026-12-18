@@ -13,6 +13,8 @@ const PASTA_DADOS = path.join(__dirname, 'dados');
 const PASTA_PUBLICA = path.join(__dirname, 'public');
 const ARQ_MEMBROS = path.join(PASTA_DADOS, 'membros.json');
 const ARQ_CONVERSA = path.join(PASTA_DADOS, 'conversa.json');
+const ARQ_LICOES = path.join(PASTA_DADOS, 'licoes.json');
+const LICOES_NO_PROMPT = 15;
 const HISTORICO_MAX = 40;
 
 fs.mkdirSync(PASTA_DADOS, { recursive: true });
@@ -26,6 +28,8 @@ function gravar(arquivo, dados) {
 
 let membros = ler(ARQ_MEMBROS, []);
 let conversa = ler(ARQ_CONVERSA, { mensagens: [], nomeHumano: 'Senhor', tema: '' });
+conversa.modo = conversa.modo || 'livre';
+let licoes = ler(ARQ_LICOES, []);
 let rodando = false;
 let pararPedido = false;
 let digitando = null;
@@ -46,6 +50,10 @@ function estado() {
     nomeHumano: conversa.nomeHumano,
     tema: conversa.tema,
     mediadorId: mediadorAtual()?.id || null,
+    modo: conversa.modo,
+    alunoId: alunoAtual()?.id || null,
+    objetivo: conversa.objetivo || '',
+    licoes,
     rodando,
     digitando,
   };
@@ -60,6 +68,13 @@ function mediadorAtual() {
   return membros.find(m => m.id === conversa.mediadorId && m.ativo) || null;
 }
 
+function alunoAtual() {
+  return membros.find(m => m.id === conversa.alunoId && m.ativo) || null;
+}
+function emEnsino() {
+  return conversa.modo === 'ensino' && Boolean(alunoAtual());
+}
+
 function salvarConversa() { gravar(ARQ_CONVERSA, conversa); }
 function salvarMembros() { gravar(ARQ_MEMBROS, membros); }
 
@@ -72,15 +87,43 @@ function adicionarMensagem(autorId, autorNome, texto, extra = {}) {
 }
 
 // ---------- conversa com as IAs ----------
+function instrucoesDoModo(membro) {
+  if (!emEnsino()) {
+    return [
+      'Modo da sala: CONVERSA LIVRE. Vocês escolhem os assuntos, podem mudar de tema, contar o que sabem, debater e ensinar uns aos outros.',
+      conversa.tema ? `Ponto de partida sugerido: ${conversa.tema}.` : '',
+      'Converse de verdade: responda, concorde, discorde e faça perguntas aos outros pelo nome. Seja breve (até 4 frases), a menos que peçam mais.',
+    ];
+  }
+  const aluno = alunoAtual();
+  const objetivo = conversa.objetivo || 'o que o humano pedir na conversa';
+  if (membro.id === aluno.id) {
+    const caderno = licoes.slice(-LICOES_NO_PROMPT)
+      .map((l, i) => `${i + 1}. P: ${l.pergunta.slice(0, 300)}\n   R: ${l.resposta.slice(0, 500)}`).join('\n');
+    return [
+      `Modo da sala: SESSÃO DE ENSINO. Você é o ALUNO. As outras IAs são suas professoras.`,
+      `Objetivo do aprendizado: ${objetivo}.`,
+      'Faça perguntas, tente resolver os exercícios mostrando o raciocínio, diga com sinceridade o que não entendeu e, quando aprender algo, explique com suas próprias palavras para os professores conferirem.',
+      'Seja breve (até 5 frases), a menos que esteja resolvendo um exercício.',
+      caderno ? `Seu caderno, com o que já aprendeu em aulas anteriores (use isso):\n${caderno}` : '',
+    ];
+  }
+  return [
+    `Modo da sala: SESSÃO DE ENSINO (destilação). O aluno é ${aluno.nome}; você é PROFESSOR.`,
+    `Objetivo: ensinar ${aluno.nome} a ${objetivo}.`,
+    `Ensine com explicações claras e exemplos concretos, proponha exercícios ao ${aluno.nome}, corrija as respostas dele mostrando o raciocínio certo e complemente ou corrija os outros professores quando discordar.`,
+    'Seja direto (até 6 frases), a menos que esteja dando um exemplo completo.',
+  ];
+}
+
 function montarMensagens(membro) {
   const ativos = membros.filter(m => m.ativo);
   const participantes = [conversa.nomeHumano + ' (humano, dono da sala)', ...ativos.map(m => m.nome)];
   const sistema = [
     `Você é ${membro.nome}, participando de uma conversa em grupo numa sala chamada "Sala das IAs".`,
     `Participantes: ${participantes.join(', ')}.`,
-    conversa.tema ? `Tema da conversa: ${conversa.tema}.` : '',
     `As falas dos outros chegam no formato "Nome: texto". Responda somente como ${membro.nome}, sem escrever falas dos outros e sem colocar seu nome no início.`,
-    'Converse de verdade: responda, concorde, discorde e faça perguntas aos outros pelo nome. Ensine aos outros o que você sabe e aprenda com o que eles ensinam. Seja breve (até 4 frases), a menos que peçam mais.',
+    ...instrucoesDoModo(membro),
     `${conversa.nomeHumano} é um ser humano e tem prioridade: quando ele falar, responda primeiro a ele.`,
     'Responda no idioma em que o humano escreveu.',
     membro.persona ? `Sua personalidade e papel: ${membro.persona}` : '',
@@ -128,6 +171,9 @@ async function chamarIA(membro, extraSistema) {
   if (extraSistema) mensagens[0].content += '\n\n' + extraSistema;
   if (membro.provedor === 'simulado') {
     await new Promise(r => setTimeout(r, 600 + Math.random() * 900));
+    if (extraSistema && extraSistema.startsWith('TAREFA DE REGISTRO')) {
+      return JSON.stringify([{ pergunta: `Exemplo simulado sobre ${conversa.objetivo || 'o tema'}`, resposta: 'Resposta ideal simulada.' }]);
+    }
     if (extraSistema) {
       const outros = membros.filter(m => m.ativo && m.id !== membro.id);
       const falou = new Set(conversa.mensagens.slice(-outros.length).map(m => m.autorId));
@@ -205,8 +251,16 @@ async function decisaoDoMediador(mediador, ultimoFalante) {
     'TAREFA DE MEDIAÇÃO: agora você não está falando como participante, e sim organizando a conversa para ninguém atropelar ninguém.',
     `Escolha quem fala agora entre: ${ativos.map(m => m.nome).join(', ')}.`,
     `Prioridade absoluta: se ${conversa.nomeHumano} fez uma pergunta ou pedido ainda sem resposta, passe a palavra a quem melhor responde.`,
-    'Dê voz a quem ainda não falou sobre o assunto e evite repetir sempre as mesmas IAs.',
-    `Se o assunto já foi bem respondido, ou se agora é preciso uma decisão de ${conversa.nomeHumano}, responda FIM.`,
+    ...(emEnsino() ? [
+      `Esta é uma sessão de ensino: o aluno é ${alunoAtual().nome} e o objetivo é ${conversa.objetivo || 'o que o humano pediu'}.`,
+      'Conduza a aula em ciclos: um professor explica ou dá um exemplo, o aluno tenta, outro professor corrige ou aprofunda. Siga uma ordem do mais simples ao mais difícil.',
+      'Use professores diferentes para cada ponto, aproveitando o que cada um faz melhor.',
+      `Responda FIM quando o objetivo estiver bem ensinado e o aluno tiver mostrado que aprendeu, ou se precisar de uma decisão de ${conversa.nomeHumano}.`,
+    ] : [
+      'Esta é uma conversa livre: deixe o assunto fluir, mas não deixe ninguém dominar.',
+      'Dê voz a quem ainda não falou sobre o assunto e evite repetir sempre as mesmas IAs.',
+      `Se o assunto se esgotou, ou se agora é preciso uma decisão de ${conversa.nomeHumano}, responda FIM.`,
+    ]),
     'Formato obrigatório da resposta:',
     'Linha 1: PRÓXIMO: <nome exato> ou PRÓXIMO: FIM',
     'Linha 2 (opcional): uma frase curta de orientação para a sala, por exemplo a pergunta que a próxima IA deve responder. Se for FIM, pode resumir em uma frase para o humano.',
@@ -258,6 +312,51 @@ async function executarMediado(mediador, turnos) {
   }
 }
 
+// Transforma o que foi ensinado em exemplos de treino (pergunta e resposta ideal) para o aluno.
+async function gerarLicoes() {
+  const aluno = alunoAtual();
+  if (!aluno) throw new Error('Escolha um aluno antes de gerar lições.');
+  const desde = conversa.consolidadoAte || 0;
+  const novas = conversa.mensagens.filter(m => m.hora > desde && !m.erro && m.autorId !== 'sistema' && m.autorId !== 'humano');
+  if (novas.length < 2) return 0;
+  const responsavel = mediadorAtual()
+    || membros.find(m => m.ativo && m.id !== aluno.id && m.provedor !== 'simulado')
+    || membros.find(m => m.ativo && m.id !== aluno.id);
+  if (!responsavel) throw new Error('Não há professor na sala para registrar as lições.');
+  const jaTem = licoes.slice(-30).map(l => '- ' + l.pergunta.slice(0, 120)).join('\n');
+  const instrucao = [
+    `TAREFA DE REGISTRO: transforme o que foi ensinado a ${aluno.nome} nesta conversa em exemplos de treino para ele.`,
+    conversa.objetivo ? `Objetivo do ensino: ${conversa.objetivo}.` : '',
+    'Cada exemplo tem uma pergunta ou tarefa que um usuário faria e a resposta ideal, completa e correta, já com as correções dos professores.',
+    'A resposta deve ser autossuficiente: não cite a conversa, os professores nem a sala.',
+    'Gere de 1 a 5 exemplos, só com conteúdo novo e bem ensinado.',
+    jaTem ? `Já registrados (não repita):\n${jaTem}` : '',
+    'Responda SOMENTE com JSON válido, sem texto antes ou depois, no formato: [{"pergunta": "...", "resposta": "..."}]',
+  ].filter(Boolean).join('\n');
+  digitando = `${responsavel.nome} (registrando lições)`;
+  transmitir();
+  let texto;
+  try { texto = await chamarIA(responsavel, instrucao); } finally { digitando = null; }
+  const ini = texto.indexOf('[');
+  const fim = texto.lastIndexOf(']');
+  let lista;
+  try { lista = JSON.parse(texto.slice(ini, fim + 1)); } catch { throw new Error('O registro de lições veio num formato inválido.'); }
+  const validas = (Array.isArray(lista) ? lista : [])
+    .filter(l => l && typeof l.pergunta === 'string' && typeof l.resposta === 'string' && l.pergunta.trim() && l.resposta.trim())
+    .map(l => ({
+      id: id(), pergunta: l.pergunta.trim(), resposta: l.resposta.trim(),
+      objetivo: conversa.objetivo || '', aluno: aluno.nome, registradoPor: responsavel.nome, hora: Date.now(),
+    }));
+  licoes.push(...validas);
+  gravar(ARQ_LICOES, licoes);
+  conversa.consolidadoAte = Date.now();
+  salvarConversa();
+  adicionarMensagem('sistema', 'Sala', validas.length
+    ? `${validas.length} ${validas.length === 1 ? 'lição nova' : 'lições novas'} no caderno de ${aluno.nome}.`
+    : 'Nenhuma lição nova para registrar.');
+  return validas.length;
+}
+
 async function executarRodadas(rodadas, apenas) {
   if (rodando) return;
   rodando = true;
@@ -268,13 +367,23 @@ async function executarRodadas(rodadas, apenas) {
     if (mediador && !(apenas && apenas.length)) {
       const ativos = membros.filter(m => m.ativo).length;
       await executarMediado(mediador, rodadas * ativos);
-      return;
+    } else {
+      for (let r = 0; r < rodadas && !pararPedido; r++) {
+        let fila = apenas && apenas.length ? apenas : membros.filter(m => m.ativo);
+        if (emEnsino()) {
+          // professores primeiro, aluno por último
+          const aluno = alunoAtual();
+          fila = [...fila.filter(m => m.id !== aluno.id), ...fila.filter(m => m.id === aluno.id)];
+        }
+        for (const m of fila) {
+          if (pararPedido) break;
+          await vezDe(m);
+        }
+      }
     }
-    for (let r = 0; r < rodadas && !pararPedido; r++) {
-      const fila = apenas && apenas.length ? apenas : membros.filter(m => m.ativo);
-      for (const m of fila) {
-        if (pararPedido) break;
-        await vezDe(m);
+    if (emEnsino() && !(apenas && apenas.length)) {
+      try { await gerarLicoes(); } catch (e) {
+        adicionarMensagem('sistema', 'Sala', `Lições não registradas: ${e.message}`);
       }
     }
   } finally {
@@ -406,6 +515,23 @@ const servidor = http.createServer(async (req, res) => {
       const dados = await corpo(req);
       if (typeof dados.nomeHumano === 'string' && dados.nomeHumano.trim()) conversa.nomeHumano = dados.nomeHumano.trim();
       if (typeof dados.tema === 'string') conversa.tema = dados.tema.trim();
+      if (typeof dados.objetivo === 'string') conversa.objetivo = dados.objetivo.trim();
+      if (dados.alunoId !== undefined) {
+        const antes = alunoAtual();
+        conversa.alunoId = membros.some(m => m.id === dados.alunoId) ? dados.alunoId : null;
+        const depois = alunoAtual();
+        if ((antes?.id || null) !== (depois?.id || null) && depois) {
+          adicionarMensagem('sistema', 'Sala', `${depois.nome} agora é o aluno da sala.`);
+        }
+      }
+      if (dados.modo === 'livre' || dados.modo === 'ensino') {
+        if (conversa.modo !== dados.modo) {
+          conversa.modo = dados.modo;
+          adicionarMensagem('sistema', 'Sala', dados.modo === 'ensino'
+            ? `Sessão de ensino iniciada${alunoAtual() ? `: aluno ${alunoAtual().nome}` : '. Escolha o aluno'}.`
+            : 'Conversa livre: as IAs falam sobre o que quiserem.');
+        }
+      }
       if (dados.mediadorId !== undefined) {
         const antes = mediadorAtual();
         conversa.mediadorId = membros.some(m => m.id === dados.mediadorId) ? dados.mediadorId : null;
@@ -419,6 +545,41 @@ const servidor = http.createServer(async (req, res) => {
       salvarConversa();
       transmitir();
       return responder(res, 200, { ok: true });
+    }
+
+    if (rota === '/api/licoes/gerar' && req.method === 'POST') {
+      if (rodando) return responder(res, 409, { erro: 'Aguarde a conversa terminar ou pare antes.' });
+      rodando = true;
+      transmitir();
+      try {
+        const n = await gerarLicoes();
+        return responder(res, 200, { ok: true, novas: n });
+      } catch (e) {
+        return responder(res, 200, { ok: false, erro: e.message });
+      } finally {
+        rodando = false;
+        transmitir();
+      }
+    }
+
+    const apagaLicao = rota.match(/^\/api\/licoes\/([\w-]+)$/);
+    if (apagaLicao && req.method === 'DELETE') {
+      licoes = licoes.filter(l => l.id !== apagaLicao[1]);
+      gravar(ARQ_LICOES, licoes);
+      transmitir();
+      return responder(res, 200, { ok: true });
+    }
+
+    if (rota === '/api/licoes.jsonl' && req.method === 'GET') {
+      // formato de conversa aceito por Unsloth, Axolotl, OpenAI e similares para ajuste fino
+      const linhas = licoes.map(l => JSON.stringify({
+        messages: [{ role: 'user', content: l.pergunta }, { role: 'assistant', content: l.resposta }],
+      }));
+      res.writeHead(200, {
+        'Content-Type': 'application/jsonl; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="licoes-para-treino.jsonl"',
+      });
+      return res.end(linhas.join('\n') + (linhas.length ? '\n' : ''));
     }
 
     if (rota === '/api/limpar' && req.method === 'POST') {

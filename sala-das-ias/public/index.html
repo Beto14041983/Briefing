@@ -25,6 +25,29 @@
         <button id="btnAdicionar" class="largo">+ Adicionar IA</button>
       </section>
       <section>
+        <h2>Modo da sala</h2>
+        <label>O que a sala faz agora
+          <select id="modo">
+            <option value="livre">Conversa livre</option>
+            <option value="ensino">Ensino (destilação)</option>
+          </select>
+        </label>
+        <div id="blocoEnsino" hidden>
+          <label>Aluno (a IA que vai aprender)
+            <select id="aluno"></select>
+          </label>
+          <label>O que o aluno deve aprender
+            <textarea id="objetivo" rows="3" placeholder="Ex.: escrever roteiros de aula no estilo da Incantato"></textarea>
+          </label>
+          <button id="btnSalvarObjetivo" class="largo secundario">Salvar objetivo</button>
+          <p class="dica" id="resumoCaderno"></p>
+          <button id="btnVerCaderno" class="largo secundario">Ver caderno do aluno</button>
+          <button id="btnGerarLicoes" class="largo secundario">Registrar lições agora</button>
+          <a id="btnBaixar" class="largo botao-link" href="/api/licoes.jsonl" download>Baixar lições para treino (.jsonl)</a>
+        </div>
+        <p class="dica" id="dicaModo"></p>
+      </section>
+      <section>
         <h2>Mediador</h2>
         <label>Quem organiza a conversa agora
           <select id="mediador"></select>
@@ -36,8 +59,8 @@
         <label>Seu nome
           <input id="nomeHumano" placeholder="Senhor">
         </label>
-        <label>Tema da conversa (opcional)
-          <textarea id="tema" rows="2" placeholder="Ex.: planejar o lançamento do curso"></textarea>
+        <label>Ponto de partida da conversa livre (opcional)
+          <textarea id="tema" rows="2" placeholder="Deixe em branco para elas escolherem"></textarea>
         </label>
         <button id="btnSalvarConfig" class="largo secundario">Salvar</button>
         <button id="btnLimpar" class="largo perigo">Limpar conversa</button>
@@ -101,6 +124,13 @@
         <button type="submit" id="btnSalvarMembro">Salvar</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="dialogoCaderno">
+    <h2 id="tituloCaderno">Caderno do aluno</h2>
+    <p class="dica">Cada lição é um exemplo de treino: a pergunta e a resposta ideal que os professores ensinaram. O aluno já usa as mais recentes durante a conversa; o arquivo .jsonl serve para treinar o modelo de verdade (ajuste fino).</p>
+    <div id="listaLicoes"></div>
+    <div class="acoes"><button id="btnFecharCaderno" class="secundario">Fechar</button></div>
   </dialog>
 
   <script src="/app.js"></script>

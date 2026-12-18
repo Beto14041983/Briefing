@@ -21,6 +21,13 @@ h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: 
 .selo { font-size: .68rem; border: 1px solid currentColor; border-radius: 999px; padding: 0 .4rem; margin-left: .3rem; vertical-align: middle; }
 .msg.mediacao .balao { border-style: dashed; background: transparent; }
 .aviso { align-self: center; font-size: .78rem; color: var(--suave); border: 1px solid var(--borda); border-radius: 999px; padding: .2rem .8rem; text-align: center; }
+.botao-link { display: block; text-align: center; text-decoration: none; border-radius: 8px; padding: .55rem .9rem; border: 1px solid var(--borda); color: var(--texto); font-size: .9rem; }
+.licao { border: 1px solid var(--borda); border-radius: 10px; padding: .6rem .8rem; margin-bottom: .6rem; }
+.licao .p { font-weight: 600; margin-bottom: .3rem; white-space: pre-wrap; }
+.licao .r { white-space: pre-wrap; color: #cdd6e8; line-height: 1.4; }
+.licao .meta { display: flex; justify-content: space-between; align-items: center; font-size: .72rem; color: var(--suave); margin-top: .4rem; }
+.licao button { padding: .2rem .6rem; font-size: .75rem; }
+#listaLicoes { max-height: 60vh; overflow-y: auto; margin-bottom: .8rem; }
 .status { margin-left: auto; font-size: .8rem; color: var(--suave); }
 main { flex: 1; display: flex; min-height: 0; }
 
